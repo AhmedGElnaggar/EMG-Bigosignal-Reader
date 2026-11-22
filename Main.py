@@ -63,12 +63,13 @@ def signal():
     with lock:
         window = list(raw_buffer)
     filtered, freqs, spectrum, rms = analyze(window)
-    step = 5  # downsample for the browser
+    step = 1  # downsample for the browser
+    band = freqs <= 450
     return jsonify({
         "raw": window[::step],
         "filtered": filtered[::step].tolist(),
-        "freqs": freqs[:500].tolist(),
-        "spectrum": spectrum[:500].tolist(),
+        "freqs": freqs[band].tolist(),
+        "spectrum": spectrum[band].tolist(),
         "rms": rms,
         "fs": FS // step,
     })
