@@ -21,7 +21,7 @@ lock = threading.Lock()
 SOS = butter(4, [20, 450], btype="bandpass", fs=FS, output="sos")
 
 def simulated_emg():
-    ""Fake muscle signal: noise + 60Hz hum, with a flex burst every few seconds."""
+    """Fake muscle signal: noise + 60Hz hum, with a flex burst every few seconds."""
     t = 0.0
     next_flex = time.time() + 2
     flex_end = 0.0
