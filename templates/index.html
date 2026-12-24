@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>EMG Biosignal Reader</title>
+  <style>
+    :root{--bg:#0b121b;--surface:#101b27;--surface-soft:#142230;--line:#263748;--line-soft:#1d2c3b;--text:#edf3f8;--muted:#9cabbc;--subtle:#718293;--accent:#51d1c2;--raw:#a5b5cc;--chart-grid:#243344}
+    *{box-sizing:border-box}
+    html,body{min-height:100%;margin:0}
+    body{background:var(--bg);color:var(--text);font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,system-ui,sans-serif;font-variant-numeric:tabular-nums}
+    button{font:inherit}
+    .bar{height:67px;border-bottom:1px solid var(--line);background:var(--surface)}
+    .bar-inner{max-width:1540px;height:100%;margin:0 auto;padding:0 36px;display:flex;align-items:center;justify-content:space-between;gap:22px}
+    .brand{display:flex;align-items:center;gap:13px;font-size:16px;font-weight:650;letter-spacing:-.3px}
+    .brand svg{width:34px;height:34px;color:var(--accent)}
+    .brand small{font-size:12px;font-weight:400;color:var(--muted);margin-left:13px;padding-left:13px;border-left:1px solid var(--line)}
+    .toolbar{display:flex;align-items:center;gap:18px}
+    .status{display:flex;align-items:center;gap:8px;color:var(--muted);white-space:nowrap;font-size:12px}
+    .status-dot{height:7px;width:7px;display:inline-block;border-radius:50%;background:var(--subtle)}
+    .status.live .status-dot{background:var(--accent)}
+    .status.error .status-dot{background:#e09191}
+    .pause{display:flex;gap:9px;align-items:center;background:transparent;border:1px solid #476171;padding:8px 14px;min-width:107px;justify-content:center;border-radius:5px;color:var(--text);font-size:12.5px;font-weight:600;cursor:pointer}
+    .pause:hover{background:var(--surface-soft);border-color:var(--accent)}
+    .pause:focus-visible{outline:2px solid var(--accent);outline-offset:4px}
+    .pause svg{width:12px;height:12px}
+    .pause:disabled{opacity:.6;cursor:not-allowed}
+    main{max-width:1540px;margin:0 auto;padding:33px 36px 18px}
+    .lead{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:24px}
+    .eyebrow{font-size:10.5px;color:var(--accent);font-weight:650;text-transform:uppercase;letter-spacing:1.5px;margin:0 0 8px}
+    h1{font-size:36px;line-height:1.12;letter-spacing:-1.3px;margin:0 0 9px;font-weight:650}
+    .lead p:not(.eyebrow){margin:0;color:var(--muted);font-size:14px}
+    .source{max-width:270px;align-self:flex-end;display:flex;gap:12px;align-items:flex-start;text-align:left;border-left:2px solid var(--accent);padding:6px 0 6px 13px;color:var(--muted);font-size:12px}
+    .source strong{display:block;font-size:12.5px;color:var(--text);font-weight:600}
+    .metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border:1px solid var(--line);background:var(--surface);margin-bottom:20px}
+    .metric{padding:18px 20px 17px;min-width:0}
+    .metric+.metric{border-left:1px solid var(--line)}
+    .metric-label{font-weight:500;color:var(--muted);font-size:11.5px;letter-spacing:.1px}
+    .metric-value{font-size:27px;letter-spacing:-.8px;line-height:1.25;font-weight:650;margin:5px 0 4px;white-space:nowrap}
+    .metric-value .unit{font-size:14px;letter-spacing:0;font-weight:450;color:var(--muted)}
+    .metric-note{font-size:11px;color:var(--subtle)}
+    #rms-value{color:var(--accent)}
+    .grid{display:grid;grid-template-columns:minmax(0,1.54fr) minmax(0,1fr);gap:18px;align-items:stretch}
+    .column{display:grid;gap:18px;min-width:0}
+    .column-left{grid-template-rows:1fr 1fr}.column-right{grid-template-rows:1fr auto}
+    .panel{border:1px solid var(--line);background:var(--surface);min-width:0}
+    .panel-header{padding:16px 19px 1px;display:flex;align-items:center;justify-content:space-between;gap:13px}
+    h2{font-size:15.5px;font-weight:600;margin:0;letter-spacing:-.1px}
+    .panel-header .trace-key{display:flex;align-items:center;gap:6px;white-space:nowrap;font-size:11px;color:var(--muted)}
+    .trace-key i{width:14px;height:1.5px;background:var(--raw);display:inline-block}
+    .trace-key.filtered i{background:var(--accent)}
+    .panel-subtitle{margin:2px 19px 0;color:var(--subtle);font-size:11px}
+    .chart{display:block;width:100%;height:174px}
+    #spectrum{height:258px}
+    .chart-footer{font-size:10.5px;color:var(--subtle);padding:0 19px 11px;display:flex;align-items:center;gap:7px}
+    .rms-key{width:11px;height:8px;background:rgba(81,209,194,.12);border:1px solid rgba(81,209,194,.5)}
+    .spectrum-info{display:flex;justify-content:space-between;align-items:center;padding:5px 19px 12px;color:var(--muted);font-size:11px}
+    .spectrum-info strong{color:var(--text);font-weight:600}
+    .pipeline{padding:15px 18px 13px}
+    .pipeline h2{margin:0 0 12px}
+    .pipeline ol{list-style:none;padding:0;margin:0}
+    .pipeline li{display:flex;align-items:flex-start;gap:10px;padding:8px 0;border-top:1px solid var(--line-soft);font-size:12px}
+    .pipeline .step{font-size:10px;color:var(--accent);font-weight:600;line-height:19px;flex:0 0 18px}
+    .pipeline strong{display:block;color:var(--text);font-size:12px;font-weight:550;line-height:1.35}
+    .pipeline .step-note{color:var(--subtle);font-size:11px;line-height:1.3}
+    .footer{display:flex;justify-content:space-between;gap:16px;padding:14px 0 0;color:var(--subtle);font-size:10.5px}
+    #update-time{white-space:nowrap}
+    @media(min-width:1350px){.chart{height:194px}#spectrum{height:288px}.pipeline{padding-bottom:16px}}
+    @media(max-width:1050px){main{padding:25px 20px 16px}.bar-inner{padding:0 20px}.grid{grid-template-columns:minmax(0,1fr)}.column-left{grid-template-rows:auto}.column-right{grid-template-rows:auto}.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.metric:nth-child(3){border-left:0}.metric:nth-child(n+3){border-top:1px solid var(--line)}.chart{height:230px}}
+    @media(max-width:560px){.brand small,.status{display:none}.bar{height:59px}.bar-inner{padding:0 15px}.brand{font-size:14px;gap:7px}.brand svg{width:26px;height:26px}.toolbar{gap:0}.pause{min-width:80px;padding:7px 10px}.lead{flex-direction:column;align-items:flex-start}.source{align-self:flex-start}.lead h1{font-size:28px}.metrics .metric{padding:13px}.metric-value{font-size:21px}.metric-note{font-size:10px}.footer{flex-direction:column;gap:3px}.chart{height:206px}#spectrum{height:262px}}
+  </style>
+</head>
+<body>
+<header class="bar">
+  <div class="bar-inner">
+    <div class="brand">
+      <svg viewBox="0 0 34 34" fill="none" aria-hidden="true"><path d="M17 1.5h12.3a3.2 3.2 0 0 1 3.2 3.2v24.6a3.2 3.2 0 0 1-3.2 3.2H4.7a3.2 3.2 0 0 1-3.2-3.2V4.7a3.2 3.2 0 0 1 3.2-3.2H17Z" stroke="currentColor" stroke-opacity=".55"/><path d="M5 17h6l3-9 5 18 3-9h7" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"/></svg>
+      EMG Reader <small>Signal monitor</small>
+    </div>
+    <div class="toolbar">
+      <div id="status" class="status" aria-live="polite"><span class="status-dot"></span><span id="status-label">Connecting</span></div>
+      <button class="pause" id="pause" type="button" disabled><svg id="pause-icon" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M4 2v8m4-8v8" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg><span id="pause-label">Pause</span></button>
+    </div>
+  </div>
+</header>
+<main>
+  <section class="lead" aria-labelledby="title">
+    <div><p class="eyebrow">Biosignal analysis</p><h1 id="title">Signal acquisition &amp; processing</h1><p>Inspect the rolling EMG waveform, bandpass output and frequency spectrum.</p></div>
+    <div class="source"><div><strong>Simulated signal</strong>No physical sensor data is being recorded.</div></div>
+  </section>
+
+  <section class="metrics" aria-label="Signal metrics">
+    <div class="metric"><div class="metric-label">Nominal sample rate</div><div class="metric-value"><span id="sample-rate">—</span> <span class="unit">Hz</span></div><div class="metric-note">Simulation clock</div></div>
+    <div class="metric"><div class="metric-label">Rolling window</div><div class="metric-value"><span id="sample-count">—</span> <span class="unit">samples</span></div><div class="metric-note" id="window-length">Waiting for frames</div></div>
+    <div class="metric"><div class="metric-label">Bandpass range</div><div class="metric-value">20–450 <span class="unit">Hz</span></div><div class="metric-note">Butterworth · SOS</div></div>
+    <div class="metric"><div class="metric-label">Recent RMS</div><div class="metric-value" id="rms-value">—</div><div class="metric-note">Last 200 ms · arbitrary units</div></div>
+  </section>
+
+  <div class="grid">
+    <section class="column column-left" aria-label="Time-domain signals">
+      <article class="panel">
+        <div class="panel-header"><h2>Raw waveform</h2><span class="trace-key"><i></i>Input</span></div>
+        <p class="panel-subtitle">Amplitude (a.u.)</p>
+        <canvas id="raw" class="chart" role="img" aria-label="Time-domain chart of simulated EMG input"></canvas>
+        <div class="chart-footer">Rolling timeline · seconds before latest sample</div>
+      </article>
+      <article class="panel">
+        <div class="panel-header"><h2>Filtered waveform</h2><span class="trace-key filtered"><i></i>20–450 Hz</span></div>
+        <p class="panel-subtitle">Amplitude (a.u.)</p>
+        <canvas id="filtered" class="chart" role="img" aria-label="Time-domain chart after applying a 20 to 450 Hertz Butterworth filter"></canvas>
+        <div class="chart-footer"><span class="rms-key"></span>Highlighted region: latest 200 ms RMS window</div>
+      </article>
+    </section>
+    <section class="column column-right" aria-label="Frequency analysis and signal processing">
+      <article class="panel">
+        <div class="panel-header"><h2>Frequency spectrum</h2><span class="trace-key filtered"><i></i>FFT</span></div>
+        <p class="panel-subtitle">Magnitude (a.u.)</p>
+        <canvas id="spectrum" class="chart" role="img" aria-label="FFT magnitude spectrum of filtered simulated EMG, zero to 450 Hertz"></canvas>
+        <div class="spectrum-info"><span>Hann window · real FFT</span><span>Frequency <strong>Hz</strong></span></div>
+      </article>
+      <article class="panel pipeline">
+        <h2>Processing pipeline</h2>
+        <ol>
+          <li><span class="step">01</span><div><strong>Simulated input</strong><span class="step-note">Noise, 60 Hz hum and periodic flex bursts</span></div></li>
+          <li><span class="step">02</span><div><strong>Bandpass filter</strong><span class="step-note">20–450 Hz Butterworth, second-order sections</span></div></li>
+          <li><span class="step">03</span><div><strong>Spectral and amplitude analysis</strong><span class="step-note">Windowed FFT and trailing RMS</span></div></li>
+        </ol>
+      </article>
+    </section>
+  </div>
+  <footer class="footer"><span>Source: project simulation API · Not a medical instrument</span><span id="update-time">Awaiting data</span></footer>
+</main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const plots={raw:$('raw'),filtered:$('filtered'),spectrum:$('spectrum')};
+const palette={grid:'#253647',label:'#8193a6',raw:'#a5b5cc',accent:'#51d1c2',fill:'rgba(81,209,194,0.08)',shade:'rgba(81,209,194,0.075)'};
+let data=null,paused=false,inFlight=false,timer=null,resizeTimer=null,fetchController=null;
+function setStatus(label,kind=''){ $('status-label').textContent=label;$('status').className='status '+kind; }
+function setPauseState(){
+  $('pause').disabled=!data;
+  $('pause-label').textContent=paused?'Resume':'Pause';
+  $('pause').setAttribute('aria-pressed',String(paused));
+  $('pause-icon').innerHTML=paused?'<path d="M3 2l7 4-7 4V2Z" stroke="currentColor" fill="currentColor" stroke-linejoin="round"/>':'<path d="M4 2v8m4-8v8" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>';
+}
+function sized(canvas){
+  const box=canvas.getBoundingClientRect(),w=box.width,h=box.height;
+  const dpr=Math.max(1,window.devicePixelRatio||1);
+  if(canvas.width!==Math.round(w*dpr)||canvas.height!==Math.round(h*dpr)){
+    canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);
+  }
+  const ctx=canvas.getContext('2d');
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.clearRect(0,0,w,h);
+  return {ctx,w,h,l:47,r:19,t:11,b:28};
+}
+function drawGrid(box,xMin,xMax,yMin,yMax,xTicks,yTicks,xFmt,yFmt){
+  const {ctx,w,h,l,r,t,b}=box;
+  const pw=w-l-r,ph=h-t-b;
+  const px=x=>l+(x-xMin)/(xMax-xMin)*pw,py=y=>t+(yMax-y)/(yMax-yMin)*ph;
+  ctx.font='11px "Segoe UI", system-ui, sans-serif';ctx.fillStyle=palette.label;ctx.lineWidth=1;
+  ctx.strokeStyle=palette.grid;ctx.textBaseline='middle';
+  yTicks.forEach(y=>{
+    const yy=py(y);
+    ctx.beginPath();ctx.moveTo(l,yy);ctx.lineTo(w-r,yy);ctx.stroke();
+    ctx.textAlign='right';ctx.fillText(yFmt(y),l-9,yy);
+  });
+  xTicks.forEach(x=>{
+    const xx=px(x);
+    ctx.beginPath();ctx.moveTo(xx,t);ctx.lineTo(xx,h-b);ctx.stroke();
+    ctx.textAlign='center';ctx.textBaseline='top';ctx.fillText(xFmt(x),xx,h-b+7);
+  });
+  return {px,py,l,r,t,b,pw,ph,w,h,ctx};
+}
+function line(g,xs,ys,stroke,width,fill=null){
+  let {ctx,px,py,l,t,pw,ph}=g;
+  ctx.save();ctx.beginPath();ctx.rect(l,t,pw,ph);ctx.clip();
+  const path=new Path2D();
+  xs.forEach((x,i)=>{const y=ys[i];if(i===0)path.moveTo(px(x),py(y));else path.lineTo(px(x),py(y));});
+  if(fill&&xs.length){
+    const area=new Path2D(path);area.lineTo(px(xs[xs.length-1]),py(0));area.lineTo(px(xs[0]),py(0));area.closePath();ctx.fillStyle=fill;ctx.fill(area);
+  }
+  ctx.strokeStyle=stroke;ctx.lineWidth=width;ctx.lineJoin='round';ctx.stroke(path);ctx.restore();
+}
+function rangeMax(arr){return arr.reduce((m,v)=>Math.max(m,Math.abs(v)),0);}
+function niceCeil(value){
+  if(!Number.isFinite(value)||value<=0)return 1;
+  const base=Math.pow(10,Math.floor(Math.log10(value)));
+  return [1,1.5,2,2.5,3,4,5,7.5,10].map(x=>x*base).find(x=>x>=value)||10*base;
+}
+function plotTime(canvas,arr,fs,limit,filtered){
+  const box=sized(canvas),dur=arr.length/fs;
+  const xTicks=Array.from({length:5},(_,i)=>-dur+i*dur/4);
+  const yTicks=[-limit,-limit/2,0,limit/2,limit];
+  const fmt=v=>v===0?'0':Number(v.toFixed(2)).toString();
+  const g=drawGrid(box,-dur,0,-limit,limit,xTicks,yTicks,fmt,fmt);
+  if(filtered){
+    const x=g.px(Math.max(-dur,-.2));
+    g.ctx.fillStyle=palette.shade;g.ctx.fillRect(x,g.t,g.w-g.r-x,g.ph);
+    g.ctx.strokeStyle='rgba(81,209,194,.35)';g.ctx.setLineDash([4,4]);g.ctx.beginPath();g.ctx.moveTo(x,g.t);g.ctx.lineTo(x,g.h-g.b);g.ctx.stroke();g.ctx.setLineDash([]);
+  }
+  const xs=arr.map((_,i)=> (i+1-arr.length)/fs);
+  line(g,xs,arr,filtered?palette.accent:palette.raw,1);
+}
+function plotSpectrum(canvas,freqs,spectrum){
+  const box=sized(canvas),fMax=freqs[freqs.length-1]||450;
+  const yMax=niceCeil(Math.max(1,rangeMax(spectrum)*1.06));
+  const yTicks=[0,yMax/4,yMax/2,3*yMax/4,yMax];
+  const xTicks=[];
+  for(let x=0;x<=fMax;x+=100)xTicks.push(x);
+  if(fMax-xTicks[xTicks.length-1]>=30)xTicks.push(fMax);
+  const g=drawGrid(box,0,fMax,0,yMax,xTicks,yTicks,v=>Math.round(v).toString(),v=>Number(v.toFixed(1)).toString());
+  line(g,freqs,spectrum,palette.accent,1,palette.fill);
+}
+function render(){
+  if(!data)return;
+  const max=Math.max(rangeMax(data.raw),rangeMax(data.filtered));
+  const limit=Math.max(.1,niceCeil(max*1.08));
+  plotTime(plots.raw,data.raw,data.fs,limit,false);
+  plotTime(plots.filtered,data.filtered,data.fs,limit,true);
+  plotSpectrum(plots.spectrum,data.freqs,data.spectrum);
+  $('sample-rate').textContent=Number(data.fs).toLocaleString('en-US');
+  $('sample-count').textContent=data.raw.length.toLocaleString('en-US');
+  $('window-length').textContent=(data.raw.length/data.fs).toFixed(1)+' seconds';
+  $('rms-value').textContent=data.rms.toFixed(3);
+}
+function valid(d){
+  return d&&Number.isFinite(d.fs)&&d.fs>0&&Number.isFinite(d.rms)&&d.rms>=0&&
+    Array.isArray(d.raw)&&Array.isArray(d.filtered)&&Array.isArray(d.freqs)&&Array.isArray(d.spectrum)&&
+    d.raw.length>0&&d.raw.length===d.filtered.length&&d.freqs.length>1&&d.freqs.length===d.spectrum.length&&
+    [d.raw,d.filtered,d.freqs,d.spectrum].every(a=>a.every(Number.isFinite));
+}
+async function fetchSignal(){
+  if(paused||inFlight)return;
+  inFlight=true;
+  const controller=new AbortController();fetchController=controller;
+  const timeout=setTimeout(()=>controller.abort(),5000);
+  try{
+    const response=await fetch('/api/signal',{cache:'no-store',signal:controller.signal});
+    if(!response.ok)throw new Error('HTTP '+response.status);
+    const frame=await response.json();if(!valid(frame))throw new Error('Malformed signal frame');
+    if(!paused){
+      data=frame;render();setStatus('Receiving simulated data','live');setPauseState();
+      $('update-time').textContent='Last frame: '+new Date().toLocaleTimeString('en-US');
+    }
+  }catch(error){
+    if(!paused){setStatus('Signal unavailable · retrying','error');$('update-time').textContent=data?'Showing previous frame':'Awaiting data';}
+  }finally{clearTimeout(timeout);if(fetchController===controller)fetchController=null;inFlight=false;}
+}
+$('pause').addEventListener('click',()=>{
+  paused=!paused;setPauseState();
+  if(paused){setStatus('Paused');$('update-time').textContent='Frozen frame · display paused';if(fetchController)fetchController.abort();}
+  else{setStatus('Reconnecting');fetchSignal();}
+});
+window.addEventListener('resize',()=>{clearTimeout(resizeTimer);resizeTimer=setTimeout(render,60);});
+fetchSignal();timer=setInterval(fetchSignal,250);
+window.addEventListener('pagehide',()=>{clearInterval(timer);if(fetchController)fetchController.abort();});
+</script>
+</body>
+</html>
